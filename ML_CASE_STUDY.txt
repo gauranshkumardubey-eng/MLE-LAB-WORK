@@ -1,0 +1,400 @@
+#CASE STUDY 2
+
+
+
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+
+from sklearn.model_selection import train_test_split
+
+from sklearn.metrics import (
+    roc_auc_score,
+    roc_curve,
+    precision_recall_curve,
+    classification_report,
+    confusion_matrix,
+    precision_score,
+    recall_score,
+    f1_score,
+    average_precision_score
+)
+
+from imblearn.over_sampling import SMOTE
+
+from xgboost import XGBClassifier
+
+
+
+df = pd.read_csv("credit_card_fraud.csv")
+
+print("Dataset shape:", df.shape)
+print(df.head())
+
+
+
+
+print("\nClass distribution:")
+print(df["Class"].value_counts())
+
+print("\nClass percentage:")
+print(
+    df["Class"].value_counts(normalize=True) * 100
+)
+
+
+
+
+X = df.drop(columns=["Class"])
+y = df["Class"]
+
+
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X,
+    y,
+    test_size=0.20,
+    random_state=42,
+    stratify=y
+)
+
+print("\nOriginal training distribution:")
+print(y_train.value_counts())
+
+
+
+
+smote = SMOTE(
+    random_state=42
+)
+
+X_train_smote, y_train_smote = smote.fit_resample(
+    X_train,
+    y_train
+)
+
+print("\nAfter SMOTE:")
+print(y_train_smote.value_counts())
+
+
+
+model = XGBClassifier(
+    n_estimators=300,
+    max_depth=6,
+    learning_rate=0.05,
+    subsample=0.8,
+    colsample_bytree=0.8,
+
+    objective="binary:logistic",
+
+    eval_metric="logloss",
+
+    random_state=42,
+
+    n_jobs=-1
+)
+
+
+
+
+model.fit(
+    X_train_smote,
+    y_train_smote
+)
+
+print("\nXGBoost training completed.")
+
+
+
+
+y_probability = model.predict_proba(
+    X_test
+)[:, 1]
+
+
+
+threshold = 0.5
+
+y_pred = (
+    y_probability >= threshold
+).astype(int)
+
+
+roc_auc = roc_auc_score(
+    y_test,
+    y_probability
+)
+
+pr_auc = average_precision_score(
+    y_test,
+    y_probability
+)
+
+precision = precision_score(
+    y_test,
+    y_pred,
+    zero_division=0
+)
+
+recall = recall_score(
+    y_test,
+    y_pred,
+    zero_division=0
+)
+
+f1 = f1_score(
+    y_test,
+    y_pred,
+    zero_division=0
+)
+
+
+print("\n========== FRAUD DETECTION RESULTS ==========")
+
+print("ROC-AUC:", roc_auc)
+print("PR-AUC:", pr_auc)
+print("Precision:", precision)
+print("Recall:", recall)
+print("F1 Score:", f1)
+
+print("\nClassification Report:")
+print(
+    classification_report(
+        y_test,
+        y_pred,
+        zero_division=0
+    )
+)
+
+print("\nConfusion Matrix:")
+print(
+    confusion_matrix(
+        y_test,
+        y_pred
+    )
+)
+
+fpr, tpr, roc_thresholds = roc_curve(
+    y_test,
+    y_probability
+)
+
+plt.figure(figsize=(7, 5))
+
+plt.plot(
+    fpr,
+    tpr,
+    label=f"XGBoost (AUC = {roc_auc:.3f})"
+)
+
+plt.plot(
+    [0, 1],
+    [0, 1],
+    linestyle="--"
+)
+
+plt.xlabel("False Positive Rate")
+plt.ylabel("True Positive Rate")
+
+plt.title("ROC Curve - Credit Card Fraud")
+
+plt.legend()
+plt.grid()
+
+plt.show()
+
+
+
+precision_values, recall_values, pr_thresholds = precision_recall_curve(
+    y_test,
+    y_probability
+)
+
+plt.figure(figsize=(7, 5))
+
+plt.plot(
+    recall_values,
+    precision_values
+)
+
+plt.xlabel("Recall")
+plt.ylabel("Precision")
+
+plt.title("Precision-Recall Curve")
+
+plt.grid()
+
+plt.show()
+
+
+thresholds_to_test = np.arange(
+    0.05,
+    1.00,
+    0.05
+)
+
+results = []
+
+for threshold in thresholds_to_test:
+
+    predictions = (
+        y_probability >= threshold
+    ).astype(int)
+
+    precision = precision_score(
+        y_test,
+        predictions,
+        zero_division=0
+    )
+
+    recall = recall_score(
+        y_test,
+        predictions,
+        zero_division=0
+    )
+
+    f1 = f1_score(
+        y_test,
+        predictions,
+        zero_division=0
+    )
+
+    results.append([
+        threshold,
+        precision,
+        recall,
+        f1
+    ])
+
+
+threshold_results = pd.DataFrame(
+    results,
+    columns=[
+        "Threshold",
+        "Precision",
+        "Recall",
+        "F1"
+    ]
+)
+
+print("\nThreshold comparison:")
+print(threshold_results)
+
+
+
+best_row = threshold_results.loc[
+    threshold_results["F1"].idxmax()
+]
+
+best_threshold = best_row["Threshold"]
+
+print("\nBest threshold based on F1:")
+print(best_threshold)
+
+print("Precision:", best_row["Precision"])
+print("Recall:", best_row["Recall"])
+print("F1:", best_row["F1"])
+
+
+plt.figure(figsize=(8, 5))
+
+plt.plot(
+    threshold_results["Threshold"],
+    threshold_results["Precision"],
+    marker="o",
+    label="Precision"
+)
+
+plt.plot(
+    threshold_results["Threshold"],
+    threshold_results["Recall"],
+    marker="o",
+    label="Recall"
+)
+
+plt.plot(
+    threshold_results["Threshold"],
+    threshold_results["F1"],
+    marker="o",
+    label="F1 Score"
+)
+
+plt.xlabel("Decision Threshold")
+plt.ylabel("Score")
+
+plt.title("Threshold Tuning")
+
+plt.legend()
+plt.grid()
+
+plt.show()
+
+
+
+final_predictions = (
+    y_probability >= best_threshold
+).astype(int)
+
+
+print("\n========== FINAL MODEL ==========")
+
+print(
+    classification_report(
+        y_test,
+        final_predictions,
+        zero_division=0
+    )
+)
+
+print("\nFinal Confusion Matrix:")
+
+print(
+    confusion_matrix(
+        y_test,
+        final_predictions
+    )
+)
+
+
+importance = model.feature_importances_
+
+feature_importance = pd.DataFrame({
+    "Feature": X.columns,
+    "Importance": importance
+})
+
+feature_importance = feature_importance.sort_values(
+    by="Importance",
+    ascending=False
+)
+
+print("\nTop 20 important features:")
+
+print(
+    feature_importance.head(20)
+)
+
+
+
+
+top_features = feature_importance.head(15)
+
+plt.figure(figsize=(10, 6))
+
+plt.barh(
+    top_features["Feature"],
+    top_features["Importance"]
+)
+
+plt.xlabel("Importance")
+plt.ylabel("Feature")
+
+plt.title(
+    "XGBoost Feature Importance - Fraud Detection"
+)
+
+plt.gca().invert_yaxis()
+
+plt.tight_layout()
+
+plt.show()
